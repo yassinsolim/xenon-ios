@@ -38,6 +38,9 @@ struct LiveView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.backdrop.ignoresSafeArea())
+        #if os(macOS)
+        .frame(minWidth: 720)
+        #endif
         .task { await live.refresh() }
     }
 

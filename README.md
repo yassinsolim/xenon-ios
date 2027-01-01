@@ -14,7 +14,11 @@ A runtime and launcher for Xbox 360 recompilations on iPhone, iPad and Apple Sil
 |---|---|---|
 | ![Library](docs/library.png) | ![Touch editor](docs/editor.png) | ![Settings](docs/settings.png) |
 
-The screenshots are from the iOS simulator, playing the [test pattern](Examples/TestPattern) that comes with the source.
+| Leaderboards | Lobbies | Recent players | Cloud saves |
+|---|---|---|---|
+| ![Leaderboards](docs/leaderboard.png) | ![Lobbies](docs/lobbies.png) | ![Recent players](docs/players.png) | ![Cloud saves](docs/saves.png) |
+
+The screenshots are from the iOS simulator, with the [test pattern](Examples/TestPattern) that comes with the source and the launcher's demo of [xenon-live](https://github.com/yassinsolim/xenon-live).
 
 ## What it has
 

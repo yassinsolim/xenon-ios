@@ -165,5 +165,5 @@ struct SaveList: View {
         }
     }
 
-    private func size(_ bytes: Int) -> String { bytes.formatted(.byteCount(style: .file)) }
+    private func size(_ bytes: Int) -> String { bytes.formatted(.byteCount(style: .memory)) }
 }
