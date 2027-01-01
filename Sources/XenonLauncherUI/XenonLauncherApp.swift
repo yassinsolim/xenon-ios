@@ -43,9 +43,9 @@ public struct LauncherView: View {
         }
     }
 
-    private func play(_ game: Game) {
+    private func play(_ game: Game, joining lobby: LiveLobby?) {
         do {
-            playing = try PlayModel(game: game, library: library, live: live, settings: store.settings)
+            playing = try PlayModel(game: game, joining: lobby, library: library, live: live, settings: store.settings)
         } catch {
             problem = error.localizedDescription
         }

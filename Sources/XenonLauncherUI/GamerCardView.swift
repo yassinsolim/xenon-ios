@@ -1,14 +1,15 @@
 import SwiftUI
 import XenonIOS
 
-/// The player's account on a xenon-live server, or the way to get one.
-struct LiveView: View {
+/// The player's card and friends, or the way to get an account.
+struct AccountView: View {
     var live: LiveModel
     @State private var address = ""
     @State private var audience = ""
     @State private var code = ""
     @State private var problem: String?
     @State private var isChangingServer = false
+    @State private var isStartingDemo = false
 
     var body: some View {
         ScrollView {
@@ -24,7 +25,9 @@ struct LiveView: View {
                     Button("Try again") { Task { await live.refresh() } }
                 default: EmptyView()
                 }
-                if live.status == .notSetUp || isChangingServer {
+                if live.isDemo {
+                    EmptyView() // ended above, where it says that this is a demo
+                } else if live.status == .notSetUp || isChangingServer {
                     setup
                 } else {
                     Button("Change server") { isChangingServer = true }.font(.footnote)
@@ -32,11 +35,9 @@ struct LiveView: View {
             }
             .padding()
         }
-        .background(Theme.background)
-        .task {
+        .onAppear {
             address = live.address
             audience = live.audience
-            await live.refresh()
         }
     }
 
@@ -47,14 +48,33 @@ struct LiveView: View {
                 .font(.footnote).foregroundStyle(.secondary)
             TextField("https://example.org/social", text: $address)
             TextField("Audience, if it is not the host name", text: $audience)
-            Button("Connect") {
-                Task {
-                    await live.setServer(address: address, audience: audience)
-                    isChangingServer = false
+            HStack {
+                Button("Connect") {
+                    Task {
+                        await live.setServer(address: address, audience: audience)
+                        isChangingServer = false
+                    }
                 }
+                .buttonStyle(.borderedProminent)
+                .disabled(address.isEmpty)
+                Spacer()
+                Button("Look at a demo") {
+                    isStartingDemo = true
+                    Task {
+                        do {
+                            try await live.startDemo()
+                            isChangingServer = false
+                            problem = nil
+                        } catch {
+                            problem = error.localizedDescription
+                        }
+                        isStartingDemo = false
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(isStartingDemo)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(address.isEmpty)
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.warning) }
         }
         .textFieldStyle(.roundedBorder)
         .autocorrectionDisabled()
@@ -106,12 +126,7 @@ struct GamerCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
-                Text(card.gamertag.prefix(1).uppercased())
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(width: 64, height: 64)
-                    .background(Color(hue: Double(card.avatarId % 256) / 256, saturation: 0.55, brightness: 0.6),
-                                in: RoundedRectangle(cornerRadius: 12))
+                Avatar(gamertag: card.gamertag, number: card.avatarId, size: 64)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(card.gamertag).font(.title3.bold())
                     if !card.motto.isEmpty { Text(card.motto).font(.subheadline).foregroundStyle(.secondary) }
@@ -135,5 +150,22 @@ struct GamerCard: View {
         }
         .padding(16)
         .card()
+    }
+}
+
+/// A square with the first letter, in a colour that belongs to the avatar's number.
+struct Avatar: View {
+    var gamertag: String
+    var number: Int
+    var size: CGFloat
+
+    var body: some View {
+        Text(gamertag.prefix(1).uppercased())
+            .font(.system(size: size * 0.47, weight: .bold, design: .rounded))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Color(hue: Double(abs(number % 256)) / 256, saturation: 0.55, brightness: 0.6),
+                        in: RoundedRectangle(cornerRadius: size * 0.19))
+            .accessibilityHidden(true)
     }
 }

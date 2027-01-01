@@ -15,6 +15,7 @@ final class PlayModel {
     }
 
     let game: Game
+    let lobby: LiveLobby?
     let session = PortSession()
     private(set) var performance = Performance()
     private(set) var toast: Achievement?
@@ -31,8 +32,9 @@ final class PlayModel {
     @ObservationIgnored private var toastEnds = Date.distantPast
     @ObservationIgnored private var chime: AVAudioPlayer?
 
-    init(game: Game, library: GameLibrary, live: LiveModel, settings: XenonSettings) throws {
+    init(game: Game, joining lobby: LiveLobby? = nil, library: GameLibrary, live: LiveModel, settings: XenonSettings) throws {
         self.game = game
+        self.lobby = lobby
         self.library = library
         self.live = live
         renderer = try XenonMetalRenderer()
@@ -59,7 +61,8 @@ final class PlayModel {
         }
         gamepads.start()
         do {
-            try session.start(game, layer: view.layer as? CAMetalLayer, renderer: renderer, display: view.drawableSize)
+            try session.start(game, joining: lobby, layer: view.layer as? CAMetalLayer, renderer: renderer,
+                              display: view.drawableSize)
             try library.update(game.id) { $0.lastPlayedAt = Date() }
         } catch {
             failure = error.localizedDescription

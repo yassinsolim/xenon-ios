@@ -49,6 +49,56 @@ final class ViewTests: XCTestCase {
         try snapshot("gamer-card", CGSize(width: 420, height: 190), GamerCard(card: card).foregroundStyle(.white))
     }
 
+    func testLiveScreens() async throws {
+        let demo = try await XenonLiveDemo.start()
+        let phone = CGSize(width: 760, height: 520)
+        func picture(_ name: String, _ view: some View) throws {
+            try snapshot(name, phone, view.padding().frame(maxHeight: .infinity, alignment: .top)
+                .background(Theme.backdrop).foregroundStyle(.white).tint(Theme.emerald))
+        }
+        let me = try await demo.client.myCard()
+        let table = try await demo.client.leaderboard(title: XenonLiveDemo.racer, board: "lap.harbor")
+        try picture("leaderboard", LeaderboardTable(table: table, me: me.xuid))
+        let lobbies = try await demo.client.lobbies()
+        try picture("lobbies", LobbyList(lobbies: lobbies, obstacle: { $0.hasRoom ? nil : "Full" }, copy: { _ in }, join: { _ in }))
+        let players = try await demo.client.recentPlayers()
+        try picture("recent-players", RecentPlayerList(players: players, requested: [players[2].xuid], add: { _ in }))
+        let saves = try await demo.saves.slots()
+        try picture("cloud-saves", SaveList(slots: saves.slots, cloud: saves.cloud, title: { String($0, radix: 16) }, act: { _, _ in }))
+    }
+
+    func testDemoModel() async throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let live = LiveModel(defaults: defaults)
+        try await live.startDemo()
+        XCTAssertEqual(live.status, .signedIn)
+        XCTAssertEqual(live.friends.count, 3)
+        XCTAssertEqual(live.boards(of: XenonLiveDemo.racer).count, 3)
+        let stranger = try await live.connected().recentPlayers()[0]
+        try await live.addFriend(code: stranger.friendCode)
+        XCTAssertEqual(live.requested.map(\.xuid), [stranger.xuid])
+        await live.endDemo()
+        XCTAssertEqual(live.status, .notSetUp)
+        XCTAssertNil(live.card)
+        XCTAssertTrue(live.requested.isEmpty)
+    }
+
+    func testAsksBeforeProgressIsLost() {
+        var slot = SaveSlot(titleID: 1, slot: "a", name: "a", local: .init(size: 1, modifiedAt: .now),
+                            cloud: LiveSave(titleId: "00000001", titleName: nil, slot: "a", version: 1, size: 1, updatedAt: 0,
+                                            nonce: "", sha256: ""), status: .changedHere)
+        XCTAssertFalse(slot.canLoseProgress(.upload))
+        XCTAssertTrue(slot.canLoseProgress(.download))
+        slot.status = .changedInCloud
+        XCTAssertTrue(slot.canLoseProgress(.upload))
+        XCTAssertFalse(slot.canLoseProgress(.download))
+        slot.status = .unverified
+        XCTAssertTrue(slot.canLoseProgress(.upload))
+        XCTAssertTrue(slot.canLoseProgress(.download))
+    }
+
     func testPressedControls() {
         var pad = GamepadSnapshot()
         pad.buttons = UInt16(XENON_GAMEPAD_X | XENON_GAMEPAD_DPAD_LEFT)

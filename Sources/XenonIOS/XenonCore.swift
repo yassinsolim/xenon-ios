@@ -76,6 +76,38 @@ public struct ContentPackage: Equatable, Sendable {
     }
 }
 
+extension ContentPackage {
+    /// Why a package was not unpacked. Nothing is left of the attempt.
+    public struct UnpackError: LocalizedError, Equatable {
+        let code: UInt32
+
+        init(_ result: xenon_package_result) { code = UInt32(result.rawValue) }
+
+        public var errorDescription: String? { String(cString: xenon_package_result_text(xenon_package_result(rawValue: .init(code)))) }
+    }
+
+    public struct Unpacked: Equatable, Sendable {
+        public var files: Int
+        public var bytes: UInt64
+    }
+
+    /// Where a title looks for the package's files below its content root.
+    func contentPath(fileName: String) -> String {
+        String(format: "Content/%08X/%08X/", titleID, contentType) + fileName
+    }
+
+    /// Checks the whole package at `url`, then writes its files to `directory`, which must not exist. Takes a while for
+    /// a large one. Not more than `maxBytes` are written.
+    @discardableResult
+    public static func unpack(_ url: URL, to directory: URL, maxBytes: UInt64) throws -> Unpacked {
+        var info = xenon_unpack_info()
+        let result = xenon_package_unpack_file(url.path(percentEncoded: false), directory.path(percentEncoded: false),
+                                               maxBytes, &info)
+        guard result == XENON_PACKAGE_OK else { throw UnpackError(result) }
+        return Unpacked(files: Int(info.files), bytes: info.bytes)
+    }
+}
+
 /// 4 GiB of guest address space, big-endian. An address that is not committed gives nil or false.
 public final class GuestMemory {
     let handle: OpaquePointer
@@ -168,6 +200,24 @@ public final class Xam: @unchecked Sendable {
         _ = unlocked.withUnsafeBufferPointer {
             xenon_xam_restore_achievements(handle, $0.baseAddress, UInt32($0.count))
         }
+    }
+
+    /// The lobby the title should join when its network code is ready. Call it after `reset`. False if the lobby does
+    /// not say how to join in the way the protocol asks for.
+    public func setJoin(_ lobby: LiveLobby) -> Bool {
+        func copy<T>(_ text: String?, to field: inout T) -> Bool {
+            let bytes = Array((text ?? "").utf8)
+            return withUnsafeMutableBytes(of: &field) { field in
+                guard bytes.count < field.count, !bytes.contains(0) else { return false }
+                field.copyBytes(from: bytes)
+                return true
+            }
+        }
+        var join = xenon_join()
+        guard let version = UInt32(exactly: lobby.networkVersion), copy(lobby.lobbyCode, to: &join.lobby_code),
+              copy(lobby.joinToken, to: &join.join_token), copy(lobby.xsessionInfo, to: &join.xsession_info) else { return false }
+        join.network_version = version
+        return xenon_xam_set_join(handle, &join) == UInt32(XENON_ERROR_SUCCESS)
     }
 
     public func setContentRoot(_ url: URL) -> Bool {
