@@ -266,7 +266,8 @@ xenon_package_result plan_unpack(std::istream &package, std::uint64_t file_size,
     if (info.is_svod) {
         return XENON_PACKAGE_UNSUPPORTED_VOLUME;
     }
-    const std::uint32_t table_blocks = head[at_file_table_count] | head[at_file_table_count + 1] << 8;
+    const std::uint32_t table_blocks =
+        head[at_file_table_count] | static_cast<std::uint32_t>(head[at_file_table_count + 1]) << 8;
     if (info.allocated_blocks > next_block_mask) {
         return XENON_PACKAGE_BAD_HEADER;
     }

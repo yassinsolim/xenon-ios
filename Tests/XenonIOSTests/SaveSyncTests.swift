@@ -101,7 +101,7 @@ final class SaveSyncTests: XCTestCase {
         XCTAssertNotEqual(SaveSync.slot(for: "Career"), SaveSync.slot(for: "career"))
         for name in ["Career", "..", "é/", String(repeating: "a", count: 60)] {
             let slot = SaveSync.slot(for: name)
-            XCTAssertNotNil(slot.wholeMatch(of: /[a-z0-9_-]{1,32}/), slot)
+            XCTAssertNotNil(slot.wholeMatch(of: #/[a-z0-9_-]{1,32}/#), slot)
         }
     }
 
