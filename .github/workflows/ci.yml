@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: C++ core, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -DXENON_SANITIZE=ON
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure --verbose
+
+  package:
+    name: Shaders and Swift package
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile the shaders
+        run: |
+          mkdir -p build
+          for sdk in macosx iphoneos; do
+            xcrun -sdk $sdk metal -std=metal3.0 -Wall -Wextra -Werror -c Shaders/XenosMetal.metal -o build/$sdk.air
+            xcrun -sdk $sdk metallib build/$sdk.air -o build/$sdk.metallib
+          done
+          ls -l build
+      - run: swift build --build-tests
+      - run: swift test
+        env:
+          XENON_SNAPSHOTS: ${{ github.workspace }}/build/snapshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: snapshots
+          path: build/snapshots
+
+  app:
+    name: App for iOS and macOS
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build for iOS
+        run: >
+          xcodebuild -project XenonLauncher.xcodeproj -scheme XenonLauncher -destination 'generic/platform=iOS'
+          -derivedDataPath build/derived CODE_SIGNING_ALLOWED=NO build -quiet
+      - name: Build for macOS
+        run: >
+          xcodebuild -project XenonLauncher.xcodeproj -scheme XenonLauncher -destination 'generic/platform=macOS'
+          -derivedDataPath build/derived CODE_SIGNING_ALLOWED=NO build -quiet
+      - name: Play the test pattern in the simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone 1[5-7] Pro$"))][0].udid')
+          xcodebuild -project XenonLauncher.xcodeproj -scheme TestPattern -destination "id=$device" \
+            -derivedDataPath build/derived -resultBundlePath build/play.xcresult test -quiet
+      - name: Screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/play.xcresult --output-path build/screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: build/screenshots
