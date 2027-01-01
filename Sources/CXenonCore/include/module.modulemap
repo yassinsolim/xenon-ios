@@ -1,0 +1,7 @@
+module CXenonCore {
+    header "xenon_ios_shader_types.h"
+    header "xenon_ios_core.h"
+    header "xenon_ios_xam.h"
+    header "xenon_ios_port.h"
+    export *
+}
