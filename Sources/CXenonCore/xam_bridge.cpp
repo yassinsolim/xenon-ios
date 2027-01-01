@@ -15,21 +15,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::string lower(std::string_view text) {
-    std::string out(text);
-    for (char &c : out) { // the console folds ASCII only
-        c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    }
-    return out;
-}
-
-// A name for one file or directory that cannot mean anything else on the host.
-bool is_plain_name(std::string_view name) {
-    return !name.empty() && name != "." && name != ".." && name.size() <= 255 && std::ranges::none_of(name, [](char c) {
-        return static_cast<unsigned char>(c) < 0x20 || c == '/' || c == '\\' || c == ':';
-    });
-}
-
 // `name` in `directory`: as it is written if that exists, else the entry that differs only in case, else as written.
 fs::path find_entry(const fs::path &directory, std::string_view name) {
     fs::path exact = directory / path_from_utf8(name);
@@ -173,6 +158,25 @@ void XamBridge::reset_title() {
     unlocked_.clear();
     toasts_.clear();
     mounts_.clear();
+    join_.reset();
+}
+
+// ---- joining a lobby ----
+
+std::uint32_t XamBridge::set_join(const xenon_join &join) {
+    const auto ends = [](const auto &text) { return std::memchr(text, 0, sizeof(text)) != nullptr; };
+    if (!ends(join.lobby_code) || !ends(join.join_token) || !ends(join.xsession_info) ||
+        (join.join_token[0] == 0) == (join.xsession_info[0] == 0)) {
+        return XENON_ERROR_INVALID_PARAMETER;
+    }
+    const std::lock_guard lock(mutex_);
+    join_ = join;
+    return XENON_ERROR_SUCCESS;
+}
+
+std::optional<xenon_join> XamBridge::take_join() {
+    const std::lock_guard lock(mutex_);
+    return std::exchange(join_, std::nullopt);
 }
 
 // ---- content ----
@@ -437,6 +441,18 @@ bool xenon_xam_next_toast(xenon_xam *xam, xenon_achievement *out) {
 }
 
 void xenon_xam_reset_title(xenon_xam *xam) { xam->bridge.reset_title(); }
+
+uint32_t xenon_xam_set_join(xenon_xam *xam, const xenon_join *join) {
+    return join == nullptr ? invalid_parameter : xam->bridge.set_join(*join);
+}
+
+bool xenon_xam_take_join(xenon_xam *xam, xenon_join *out) {
+    const auto join = xam->bridge.take_join();
+    if (join) {
+        *out = *join;
+    }
+    return join.has_value();
+}
 
 uint32_t xenon_xam_set_content_root(xenon_xam *xam, const char *utf8_directory) {
     return view(utf8_directory).empty() ? invalid_parameter

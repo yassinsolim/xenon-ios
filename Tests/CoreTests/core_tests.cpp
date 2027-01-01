@@ -1,4 +1,5 @@
 // The portable part of the tests: runs on Windows, Linux and macOS without Xcode.
+#include "check.hpp"
 #include "frame_pacer.hpp"
 #include "memory_arena.hpp"
 #include "stfs_inspector.hpp"
@@ -19,18 +20,6 @@
 #include <vector>
 
 namespace {
-
-int failures = 0;
-int checks = 0;
-
-#define CHECK(condition)                                                                                              \
-    do {                                                                                                               \
-        ++checks;                                                                                                      \
-        if (!(condition)) {                                                                                            \
-            ++failures;                                                                                                \
-            std::printf("  %s:%d: %s\n", __FILE__, __LINE__, #condition);                                              \
-        }                                                                                                              \
-    } while (false)
 
 // The address formula in the closed form it is usually published in, as a second opinion.
 std::uint32_t published_offset(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t pitch) {
@@ -293,8 +282,6 @@ void guest_memory() {
     CHECK(bytes[0] == 0xFF && bytes[1] == 0xFE && xenon::load_be<std::int16_t>(bytes) == -2);
 }
 
-void put32(std::vector<std::uint8_t> &out, std::size_t at, std::uint32_t value) { xenon::store_be(&out[at], value); }
-
 void put_text(std::vector<std::uint8_t> &out, std::size_t at, std::u16string_view text) {
     for (const char16_t c : text) {
         xenon::store_be(&out[at], static_cast<std::uint16_t>(c));
@@ -456,6 +443,26 @@ void achievements() {
     xenon_xam_destroy(xam);
 }
 
+void joining() {
+    xenon_xam *xam = xenon_xam_create();
+    xenon_join taken{};
+    CHECK(!xenon_xam_take_join(xam, &taken));
+    xenon_join join{7, "7K3Q-M0X1", "relay:1", ""};
+    CHECK(xenon_xam_set_join(xam, &join) == XENON_ERROR_SUCCESS);
+    CHECK(xenon_xam_take_join(xam, &taken) && taken.network_version == 7 && std::string(taken.join_token) == "relay:1");
+    CHECK(!xenon_xam_take_join(xam, &taken)); // once
+    xenon_xam_set_join(xam, &join);
+    xenon_xam_reset_title(xam);
+    CHECK(!xenon_xam_take_join(xam, &taken));
+    join.xsession_info[0] = 'x';
+    CHECK(xenon_xam_set_join(xam, &join) == XENON_ERROR_INVALID_PARAMETER); // two ways to join
+    join = {7, "7K3Q-M0X1", "", ""};
+    CHECK(xenon_xam_set_join(xam, &join) == XENON_ERROR_INVALID_PARAMETER); // and none
+    std::memset(join.join_token, 'x', sizeof(join.join_token));
+    CHECK(xenon_xam_set_join(xam, &join) == XENON_ERROR_INVALID_PARAMETER); // has no end
+    xenon_xam_destroy(xam);
+}
+
 void content() {
     namespace fs = std::filesystem;
     const fs::path root = fs::temp_directory_path() / "xenon-ios-core-tests";
@@ -542,6 +549,15 @@ void ports() {
     xenon_port found{};
     CHECK(xenon_port_find(0x58455042, &found) && found.run == port.run && xenon_port_count() == 1);
     CHECK(!xenon_port_find(1, &found));
+
+    const xenon_leaderboard lap{"lap.harbor", "Harbor: best lap"};
+    const xenon_leaderboard upper{"Lap", "Lap"};
+    const xenon_leaderboard empty{"", "Lap"};
+    CHECK(xenon_leaderboard_register(0x58455042, &lap) && !xenon_leaderboard_register(0x58455042, &lap));
+    CHECK(!xenon_leaderboard_register(0x58455042, &upper) && !xenon_leaderboard_register(0x58455042, &empty));
+    xenon_leaderboard board{};
+    CHECK(xenon_leaderboard_at(0x58455042, 0, &board) && std::string(board.board_id) == "lap.harbor");
+    CHECK(!xenon_leaderboard_at(0x58455042, 1, &board) && !xenon_leaderboard_at(1, 0, &board));
 }
 
 } // namespace
@@ -566,7 +582,7 @@ int main(int argc, char **argv) {
         {"block compression", block_compression},
         {"eDRAM", edram},           {"guest memory", guest_memory},
         {"packages", packages},     {"input", input},
-        {"achievements", achievements},
+        {"achievements", achievements}, {"joining", joining},
         {"content", content},       {"pacing", pacing},
         {"ports", ports},
     };

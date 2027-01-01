@@ -60,6 +60,18 @@ bool xenon_port_register(const xenon_port *port);
 bool xenon_port_find(uint32_t title_id, xenon_port *out);
 size_t xenon_port_count(void);
 
+// A leaderboard of the title on a xenon-live server. A server does not list them, so the launcher can only offer those
+// the port names.
+typedef struct xenon_leaderboard {
+    const char *board_id; // 1 to 32 of a-z, 0-9, '_', '-' and '.'
+    const char *name;     // as players see it, such as "Harbor: best lap (ms)"
+} xenon_leaderboard;
+
+// Copies the structure; the texts have to stay. False if it is not valid or the title has one with this ID already.
+bool xenon_leaderboard_register(uint32_t title_id, const xenon_leaderboard *board);
+// In the order they were registered. False past the last one.
+bool xenon_leaderboard_at(uint32_t title_id, size_t index, xenon_leaderboard *out);
+
 #ifdef __cplusplus
 }
 #endif

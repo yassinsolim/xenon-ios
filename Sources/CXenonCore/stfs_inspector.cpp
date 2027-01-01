@@ -229,6 +229,22 @@ xenon_package_result xenon_package_inspect_file(const char *utf8_path, xenon_pac
 
 const char *xenon_package_result_text(xenon_package_result result) {
     switch (result) {
+    case XENON_PACKAGE_UNSUPPORTED_VOLUME:
+        return "The files of this package are stored next to it. Only packages in one file can be unpacked.";
+    case XENON_PACKAGE_BAD_BLOCK:
+        return "The package is damaged: a file in it has missing parts.";
+    case XENON_PACKAGE_BLOCK_REUSED:
+        return "The package is damaged: parts of it belong to two files or follow each other in a circle.";
+    case XENON_PACKAGE_BAD_FILE_TABLE:
+        return "The package's list of files is damaged.";
+    case XENON_PACKAGE_UNSAFE_PATH:
+        return "The package has a file name that is not allowed.";
+    case XENON_PACKAGE_TOO_LARGE:
+        return "The files in the package need more space than there is for them.";
+    case XENON_PACKAGE_DESTINATION_EXISTS:
+        return "The package is unpacked already.";
+    case XENON_PACKAGE_WRITE_FAILED:
+        return "The files could not be written.";
     case XENON_PACKAGE_OK:
         return "The package is complete.";
     case XENON_PACKAGE_UNREADABLE:
