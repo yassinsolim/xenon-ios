@@ -33,6 +33,10 @@ public:
     std::optional<xenon_achievement> next_toast();
     void reset_title();
 
+    // ---- joining a lobby ----
+    std::uint32_t set_join(const xenon_join &join);
+    std::optional<xenon_join> take_join();
+
     // ---- content ----
     std::uint32_t set_content_root(std::filesystem::path directory);
     std::uint32_t mount(std::string_view root, std::filesystem::path directory);
@@ -56,6 +60,7 @@ private:
     std::map<std::uint32_t, xenon_achievement> achievements_;
     std::set<std::uint32_t> unlocked_;
     std::deque<xenon_achievement> toasts_;
+    std::optional<xenon_join> join_;
     std::filesystem::path content_root_;
     std::map<std::string, std::filesystem::path> mounts_; // by name in lower case
 };

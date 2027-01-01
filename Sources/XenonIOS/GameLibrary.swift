@@ -17,7 +17,8 @@ public struct EarnedAchievement: Codable, Equatable, Sendable {
     }
 }
 
-/// Files of a title that the player added. They stay where they are; nothing is copied.
+/// Files of a title that the player added. They stay where they are; only the files in a package are copied out of it, and
+/// only if the player asks for that.
 public struct Game: Codable, Identifiable, Equatable, Sendable {
     public var id = UUID()
     public var titleID: UInt32
@@ -29,6 +30,11 @@ public struct Game: Codable, Identifiable, Equatable, Sendable {
     public var addedAt = Date()
     public var lastPlayedAt: Date?
     public var earned: [EarnedAchievement] = []
+    /// Where the files of a package are, below the content directory. Nil if it is not unpacked.
+    public var unpackedPath: String?
+
+    static let disc = "Extracted disc"
+    public var isPackage: Bool { kind != Self.disc }
 
     public var gamerscore: Int { earned.reduce(0) { $0 + Int($1.gamerscore) } }
     public var titleIDText: String { String(format: "%08X", titleID) }
@@ -59,9 +65,12 @@ public final class GameLibrary {
     public private(set) var games: [Game] = []
 
     @ObservationIgnored private let file: URL
+    @ObservationIgnored private let content: URL
 
-    /// Keeps the list in `directory`, by default in the app's support directory.
-    public init(directory: URL? = nil) {
+    /// Keeps the list in `directory`, by default in the app's support directory. `content` is where titles have their
+    /// saves and add-ons.
+    public init(directory: URL? = nil, content: URL = .documentsDirectory) {
+        self.content = content
         let directory = directory ?? URL.applicationSupportDirectory.appending(path: "XenonIOS", directoryHint: .isDirectory)
         file = directory.appending(path: "library.json")
         if let data = try? Data(contentsOf: file) {
@@ -81,9 +90,15 @@ public final class GameLibrary {
         defer {
             if scoped { url.stopAccessingSecurityScopedResource() }
         }
-        let game = try Self.inspect(url)
+        var game = try Self.inspect(url)
         if let known = games.first(where: { $0.titleID == game.titleID && $0.kind == game.kind && $0.name == game.name }) {
             throw ImportError.alreadyAdded(known.name)
+        }
+        if game.isPackage {
+            let path = try ContentPackage(contentsOf: url).contentPath(fileName: url.lastPathComponent)
+            if FileManager.default.fileExists(atPath: content.appending(path: path).path(percentEncoded: false)) {
+                game.unpackedPath = path // from before it was removed from the list
+            }
         }
         games.append(game)
         try save()
@@ -99,6 +114,36 @@ public final class GameLibrary {
         guard let at = games.firstIndex(where: { $0.id == id }) else { return }
         change(&games[at])
         try save()
+    }
+
+    /// Copies the files out of a package to where its title looks for them.
+    public func unpack(_ id: Game.ID) async throws {
+        guard let game = games.first(where: { $0.id == id }), game.isPackage, game.unpackedPath == nil else { return }
+        let url = try Self.resolve(game)
+        let content = content
+        let path = try await Task.detached(priority: .userInitiated) { try Self.unpack(url, below: content) }.value
+        try update(id) { $0.unpackedPath = path }
+    }
+
+    public func deleteUnpacked(_ id: Game.ID) throws {
+        guard let path = games.first(where: { $0.id == id })?.unpackedPath else { return }
+        let folder = content.appending(path: path)
+        if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) {
+            try FileManager.default.removeItem(at: folder)
+        }
+        try update(id) { $0.unpackedPath = nil }
+    }
+
+    private nonisolated static func unpack(_ url: URL, below content: URL) throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+        }
+        let path = try ContentPackage(contentsOf: url).contentPath(fileName: url.lastPathComponent)
+        // The system needs some space too.
+        let free = try content.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity ?? 0
+        try ContentPackage.unpack(url, to: content.appending(path: path), maxBytes: UInt64(max(0, free - 500 << 20)))
+        return path
     }
 
     private func save() throws {
@@ -124,7 +169,7 @@ public final class GameLibrary {
         }
         var info = xenon_xex_info()
         guard xenon_xex_inspect_file(executable.path(percentEncoded: false), &info) else { throw ImportError.badExecutable }
-        var game = Game(titleID: info.title_id, name: url.lastPathComponent, kind: "Extracted disc",
+        var game = Game(titleID: info.title_id, name: url.lastPathComponent, kind: Game.disc,
                         bookmark: try url.bookmarkData())
         if let port = game.port {
             game.name = String(cString: port.name)

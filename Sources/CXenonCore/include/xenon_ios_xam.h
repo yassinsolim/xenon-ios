@@ -15,6 +15,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "xenon_ios_core.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -123,8 +125,24 @@ uint32_t xenon_xam_guest_write_achievements(xenon_xam *xam, const void *guest_ac
 bool xenon_xam_is_achievement_unlocked(xenon_xam *xam, uint32_t id);
 // Takes the oldest toast that was not shown yet. False if there is none.
 bool xenon_xam_next_toast(xenon_xam *xam, xenon_achievement *out);
-// Forgets everything about achievements and mounts: for the next title.
+// Forgets everything about achievements, mounts and a lobby to join: for the next title.
 void xenon_xam_reset_title(xenon_xam *xam);
+
+// ---- joining a lobby ----
+
+// A lobby the player chose in the launcher. Exactly one of the last two is not empty; it is what the title's network
+// code joins with.
+typedef struct xenon_join {
+    uint32_t network_version;
+    char lobby_code[16];
+    char join_token[129];
+    char xsession_info[129];
+} xenon_join;
+
+// For the host, after xenon_xam_reset_title.
+uint32_t xenon_xam_set_join(xenon_xam *xam, const xenon_join *join);
+// For the port, when its network code is ready. False if the player did not choose a lobby, or it was taken already.
+bool xenon_xam_take_join(xenon_xam *xam, xenon_join *out);
 
 // ---- content and paths ----
 
@@ -154,6 +172,20 @@ uint32_t xenon_xam_content_delete(xenon_xam *xam, const xenon_content *content);
 // "save:\slot1\data.bin" to a host path. The file need not exist. Names that exist are found in any case, as on the
 // console; a path that would leave its mount is refused.
 uint32_t xenon_xam_resolve_path(xenon_xam *xam, const char *guest_path, char *buffer, size_t size);
+
+typedef struct xenon_unpack_info {
+    uint32_t files;
+    uint32_t directories;
+    uint64_t bytes;
+} xenon_unpack_info;
+
+// Unpacks an STFS package: downloadable content, a title update, an arcade title. Unpacked to
+// <content root>/Content/<title>/<type>/<file name>, a title finds it with xenon_xam_content_create. The directory must
+// not exist, and does not after an error either: the whole package is checked before anything is written. Refuses
+// packages with more than `max_bytes` in them, with chains of blocks that do not end, and with names that lead out of
+// the directory. Does not check hashes or the signature.
+xenon_package_result xenon_package_unpack_file(const char *utf8_path, const char *utf8_directory, uint64_t max_bytes,
+                                               xenon_unpack_info *out);
 
 // ---- frame pacing ----
 

@@ -17,6 +17,7 @@ public final class PortSession {
         case noFiles
         case busy
         case noContentDirectory
+        case badLobby
 
         public var errorDescription: String? {
             switch self {
@@ -24,6 +25,7 @@ public final class PortSession {
             case .noFiles: "The game's files were moved or deleted. Remove it from the library and add it again."
             case .busy: "The last title has not ended yet."
             case .noContentDirectory: "The folder for saves cannot be made."
+            case .badLobby: "This lobby does not say how to join it."
             }
         }
     }
@@ -89,14 +91,15 @@ public final class PortSession {
         }
     }
 
-    /// `layer` is for a port that draws itself.
-    public func start(_ game: Game, layer: CAMetalLayer?, renderer: XenonMetalRenderer, display: CGSize,
-                      xam: Xam = .shared, content: URL = .documentsDirectory) throws {
+    /// `layer` is for a port that draws itself. `lobby` is for its network code; see `xenon_xam_take_join`.
+    public func start(_ game: Game, joining lobby: LiveLobby? = nil, layer: CAMetalLayer?, renderer: XenonMetalRenderer,
+                      display: CGSize, xam: Xam = .shared, content: URL = .documentsDirectory) throws {
         guard phase != .running else { throw LaunchError.busy }
         guard let port = game.port else { throw LaunchError.noPort(game.titleIDText) }
         guard let files = try? GameLibrary.resolve(game) else { throw LaunchError.noFiles }
         xam.reset(unlocked: game.earned.map(\.id))
         guard xam.setContentRoot(content) else { throw LaunchError.noContentDirectory }
+        if let lobby, !xam.setJoin(lobby) { throw LaunchError.badLobby }
 
         let settings = renderer.settings
         let pacer = xenon_pacer_create(UInt32(renderer.target.rate))!

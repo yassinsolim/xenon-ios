@@ -95,6 +95,27 @@ enum Fixtures {
         return file
     }
 
+    /// An add-on with "hello.txt" in it: a hash table, the file table and one block of data.
+    static func packageWithFile(_ text: String, named path: String = "hello.txt") -> Data {
+        var file = package(name: "Example Add-on")
+        file.append(Data(count: 0xE000 - file.count))
+        put(2, at: 0x344, in: &file)
+        file[0x37B] = 1 // one copy of each table
+        file[0x37C] = 1 // blocks of the file table
+        put(0x80FF_FFFF, at: 0xB000 + 0x14, in: &file)
+        put(0x80FF_FFFF, at: 0xB018 + 0x14, in: &file)
+        file.replaceSubrange(0xC000..<0xC000 + path.utf8.count, with: Data(path.utf8))
+        file[0xC028] = UInt8(path.utf8.count)
+        file[0xC029] = 1 // blocks with data
+        file[0xC02C] = 1 // blocks it has
+        file[0xC02F] = 1 // the first
+        file[0xC032] = 0xFF // in no directory
+        file[0xC033] = 0xFF
+        put(UInt32(text.utf8.count), at: 0xC034, in: &file)
+        file.replaceSubrange(0xD000..<0xD000 + text.utf8.count, with: Data(text.utf8))
+        return file
+    }
+
     static func executable(titleID: UInt32 = titleID) -> Data {
         var file = Data(count: 0x80)
         file.replaceSubrange(0..<4, with: Data("XEX2".utf8))

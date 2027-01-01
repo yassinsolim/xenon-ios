@@ -49,6 +49,38 @@ final class ViewTests: XCTestCase {
         try snapshot("gamer-card", CGSize(width: 420, height: 190), GamerCard(card: card).foregroundStyle(.white))
     }
 
+    func testDemoModel() async throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let live = LiveModel(defaults: defaults)
+        try await live.startDemo()
+        XCTAssertEqual(live.status, .signedIn)
+        XCTAssertEqual(live.friends.count, 3)
+        XCTAssertEqual(live.boards(of: XenonLiveDemo.racer).count, 3)
+        let stranger = try await live.connected().recentPlayers()[0]
+        try await live.addFriend(code: stranger.friendCode)
+        XCTAssertEqual(live.requested.map(\.xuid), [stranger.xuid])
+        await live.endDemo()
+        XCTAssertEqual(live.status, .notSetUp)
+        XCTAssertNil(live.card)
+        XCTAssertTrue(live.requested.isEmpty)
+    }
+
+    func testAsksBeforeProgressIsLost() {
+        var slot = SaveSlot(titleID: 1, slot: "a", name: "a", local: .init(size: 1, modifiedAt: .now),
+                            cloud: LiveSave(titleId: "00000001", titleName: nil, slot: "a", version: 1, size: 1, updatedAt: 0,
+                                            nonce: "", sha256: ""), status: .changedHere)
+        XCTAssertFalse(slot.canLoseProgress(.upload))
+        XCTAssertTrue(slot.canLoseProgress(.download))
+        slot.status = .changedInCloud
+        XCTAssertTrue(slot.canLoseProgress(.upload))
+        XCTAssertFalse(slot.canLoseProgress(.download))
+        slot.status = .unverified
+        XCTAssertTrue(slot.canLoseProgress(.upload))
+        XCTAssertTrue(slot.canLoseProgress(.download))
+    }
+
     func testPressedControls() {
         var pad = GamepadSnapshot()
         pad.buttons = UInt16(XENON_GAMEPAD_X | XENON_GAMEPAD_DPAD_LEFT)

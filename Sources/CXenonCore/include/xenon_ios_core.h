@@ -152,7 +152,16 @@ typedef enum xenon_package_result {
     XENON_PACKAGE_NOT_A_PACKAGE = 2,
     XENON_PACKAGE_TRUNCATED_HEADER = 3,
     XENON_PACKAGE_BAD_HEADER = 4,
-    XENON_PACKAGE_INCOMPLETE = 5 // the header is good, but blocks are missing at the end of the file
+    XENON_PACKAGE_INCOMPLETE = 5, // the header is good, but blocks are missing at the end of the file
+    // Only from unpacking:
+    XENON_PACKAGE_UNSUPPORTED_VOLUME = 6, // SVOD
+    XENON_PACKAGE_BAD_BLOCK = 7,          // a chain of blocks ends early or leads out of the package
+    XENON_PACKAGE_BLOCK_REUSED = 8,       // a chain is a circle, or two share a block
+    XENON_PACKAGE_BAD_FILE_TABLE = 9,
+    XENON_PACKAGE_UNSAFE_PATH = 10, // a name such as "..", or with a slash, a colon or a zero in it
+    XENON_PACKAGE_TOO_LARGE = 11,
+    XENON_PACKAGE_DESTINATION_EXISTS = 12,
+    XENON_PACKAGE_WRITE_FAILED = 13
 } xenon_package_result;
 
 typedef enum xenon_package_signature {

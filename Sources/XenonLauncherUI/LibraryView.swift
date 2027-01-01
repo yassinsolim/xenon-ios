@@ -6,7 +6,7 @@ struct LibraryView: View {
     var library: GameLibrary
     var live: LiveModel
     var store: SettingsStore
-    var play: (Game) -> Void
+    var play: (Game, LiveLobby?) -> Void
 
     private enum Sheet: Identifiable {
         case settings, live
@@ -17,6 +17,7 @@ struct LibraryView: View {
     @State private var isImporting = false
     @State private var importsFolder = true
     @State private var problem: String?
+    @State private var unpacking: Set<Game.ID> = []
 
     var body: some View {
         NavigationStack {
@@ -26,9 +27,17 @@ struct LibraryView: View {
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14)], spacing: 14) {
                         ForEach(shown) { game in
-                            GameCard(game: game) { play(game) }
+                            GameCard(game: game, isUnpacking: unpacking.contains(game.id), play: { play(game, nil) },
+                                     unpack: { unpack(game) })
                                 .contextMenu {
-                                    Button("Remove from library", systemImage: "trash", role: .destructive) { remove(game) }
+                                    if game.unpackedPath != nil {
+                                        Button("Delete unpacked files", systemImage: "xmark.bin", role: .destructive) {
+                                            attempt { try library.deleteUnpacked(game.id) }
+                                        }
+                                    }
+                                    Button("Remove from library", systemImage: "trash", role: .destructive) {
+                                        attempt { try library.remove(game.id) }
+                                    }
                                 }
                         }
                     }
@@ -60,7 +69,12 @@ struct LibraryView: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .settings: SettingsView(store: store).sheetStyle("Settings") { sheet = nil }
-            case .live: LiveView(live: live).sheetStyle("XenonLive") { sheet = nil }
+            case .live:
+                LiveView(live: live, library: library) { game, lobby in
+                    sheet = nil
+                    play(game, lobby)
+                }
+                .sheetStyle("XenonLive") { sheet = nil }
             }
         }
     }
@@ -92,7 +106,7 @@ struct LibraryView: View {
         VStack(spacing: 18) {
             Image(systemName: "gamecontroller.fill").font(.system(size: 52)).foregroundStyle(Theme.emerald)
             Text("Add your first game").font(.title2.bold())
-            Text("Choose the folder of a disc you own and extracted, or a content package. The files stay where they are.")
+            Text("Choose the folder of a disc you own and extracted, or a content package. The files stay where they are. A package can be unpacked for its title.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
             HStack {
                 Button("Choose folder", systemImage: "folder") { choose(folder: true) }.buttonStyle(.borderedProminent)
@@ -111,18 +125,32 @@ struct LibraryView: View {
         isImporting = true
     }
 
-    private func remove(_ game: Game) {
+    private func attempt(_ action: () throws -> Void) {
         do {
-            try library.remove(game.id)
+            try action()
         } catch {
             problem = error.localizedDescription
+        }
+    }
+
+    private func unpack(_ game: Game) {
+        unpacking.insert(game.id)
+        Task {
+            do {
+                try await library.unpack(game.id)
+            } catch {
+                problem = error.localizedDescription
+            }
+            unpacking.remove(game.id)
         }
     }
 }
 
 struct GameCard: View {
     var game: Game
+    var isUnpacking = false
     var play: () -> Void
+    var unpack: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 14) {
@@ -135,6 +163,14 @@ struct GameCard: View {
                         GamerscoreLabel(score: game.gamerscore).font(.caption).foregroundStyle(Theme.emerald)
                     }
                     Spacer()
+                    if isUnpacking {
+                        ProgressView().controlSize(.small)
+                    } else if game.unpackedPath != nil {
+                        Label("Unpacked", systemImage: "checkmark").font(.caption).foregroundStyle(Theme.emerald)
+                    } else if game.isPackage {
+                        Button("Unpack", systemImage: "shippingbox.and.arrow.backward", action: unpack)
+                            .buttonStyle(.bordered).controlSize(.small)
+                    }
                     if game.port != nil {
                         Button("Play", systemImage: "play.fill", action: play)
                             .buttonStyle(.borderedProminent).controlSize(.small)
